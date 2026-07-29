@@ -18,10 +18,55 @@ class FakeZotero:
 def test_fetch_collection_items_returns_parent_items_and_notes():
     client = FakeZotero()
 
-    items, notes_by_parent = fetch_collection_items(client, "ABCDEF")
+    items, notes_by_parent, pdfs_by_parent = fetch_collection_items(client, "ABCDEF")
 
     assert items[0]["key"] == "ITEM1"
     assert notes_by_parent["ITEM1"][0]["key"] == "NOTE1"
+    assert pdfs_by_parent == {}
+    assert client.calls == [("collection_items", "ABCDEF"), ("children", "ITEM1")]
+
+
+def test_fetch_collection_items_returns_parent_items_notes_and_pdf_attachments():
+    class FakeZoteroWithChildren:
+        def __init__(self):
+            self.calls = []
+
+        def collection_items(self, collection_key):
+            self.calls.append(("collection_items", collection_key))
+            return [{"key": "ITEM1", "data": {"itemType": "journalArticle", "title": "Paper"}}]
+
+        def children(self, item_key):
+            self.calls.append(("children", item_key))
+            return [
+                {"key": "NOTE1", "data": {"itemType": "note", "note": "A note"}},
+                {
+                    "key": "PDF1",
+                    "data": {
+                        "itemType": "attachment",
+                        "title": "paper.pdf",
+                        "filename": "paper.pdf",
+                        "contentType": "application/pdf",
+                    },
+                },
+                {
+                    "key": "HTML1",
+                    "data": {
+                        "itemType": "attachment",
+                        "title": "snapshot.html",
+                        "filename": "snapshot.html",
+                        "contentType": "text/html",
+                    },
+                },
+            ]
+
+    client = FakeZoteroWithChildren()
+
+    items, notes_by_parent, pdfs_by_parent = fetch_collection_items(client, "ABCDEF")
+
+    assert items[0]["key"] == "ITEM1"
+    assert notes_by_parent == {"ITEM1": [{"key": "NOTE1", "data": {"itemType": "note", "note": "A note"}}]}
+    assert pdfs_by_parent["ITEM1"][0]["key"] == "PDF1"
+    assert "HTML1" not in [item["key"] for item in pdfs_by_parent["ITEM1"]]
     assert client.calls == [("collection_items", "ABCDEF"), ("children", "ITEM1")]
 
 
