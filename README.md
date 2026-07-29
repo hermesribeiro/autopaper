@@ -44,7 +44,7 @@ api_key = "replace-with-openai-api-key"
 
 ## Run
 
-Build the local index from the configured Zotero collection:
+Build the local index from the configured Zotero collection. Sync indexes metadata, abstracts, notes, and extractable PDF attachment text:
 
 ```bash
 uv run autopaper-agent sync
@@ -60,4 +60,6 @@ Type `exit` or `quit` to leave the chat.
 
 ## Scope
 
-The first version indexes Zotero metadata, abstracts, and notes. It does not ingest PDF attachments.
+This version indexes Zotero metadata, abstracts, notes, and text extracted from PDF child attachments. Local Zotero attachment files are preferred. If a local file is unavailable, Zotero attachment download is used as a fallback.
+
+Scanned/image-only PDFs are not OCRed. Unreadable, encrypted, malformed, or textless PDFs are skipped with warnings while the rest of the collection continues to sync.

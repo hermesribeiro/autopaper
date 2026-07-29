@@ -54,7 +54,10 @@ def run_sync() -> None:
     )
     documents = documents_from_items(items, notes_by_parent, pdf_texts_by_parent)
     build_and_persist_index(documents, settings.index.persist_dir)
-    print(f"Synced {len(documents)} Zotero items to {settings.index.persist_dir}")
+    print(
+        f"Synced {len(documents)} Zotero items to {settings.index.persist_dir}. "
+        "PDF attachments were checked when present."
+    )
 
 
 def run_chat() -> None:

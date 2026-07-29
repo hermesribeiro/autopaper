@@ -116,3 +116,38 @@ def test_cli_chat_loads_index_and_runs_loop(monkeypatch):
     main.cli(["chat"])
 
     assert calls == [("llm", "gpt-4o-mini"), ("chat", "index")]
+
+
+def test_cli_sync_reports_pdf_ingestion_attempt(monkeypatch, capsys):
+    settings = type(
+        "Settings",
+        (),
+        {
+            "zotero": type("Zotero", (), {"collection_key": "ABCDEF"})(),
+            "zotero_secrets": object(),
+            "index": type("Index", (), {"persist_dir": "index-dir"})(),
+            "llm": type("LLM", (), {"model": "gpt-4o-mini"})(),
+            "openai_secrets": type("OpenAISecrets", (), {"api_key": "openai-secret"})(),
+        },
+    )()
+
+    monkeypatch.setattr(main, "load_settings", lambda: settings)
+    monkeypatch.setattr(main, "configure_llm", lambda loaded_settings: None)
+    monkeypatch.setattr(main, "build_zotero_client", lambda config, secrets: "client")
+    monkeypatch.setattr(
+        main,
+        "fetch_collection_items",
+        lambda client, key: ([{"key": "ITEM1", "data": {"title": "Paper"}}], {}, {}),
+    )
+    monkeypatch.setattr(main, "extract_pdf_texts", lambda client, pdfs, warn: {})
+    monkeypatch.setattr(
+        main,
+        "documents_from_items",
+        lambda items, notes, pdf_texts_by_parent=None: ["doc"],
+    )
+    monkeypatch.setattr(main, "build_and_persist_index", lambda docs, path: None)
+
+    main.cli(["sync"])
+
+    output = capsys.readouterr().out
+    assert "PDF attachments were checked" in output
