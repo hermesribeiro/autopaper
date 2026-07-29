@@ -1,4 +1,5 @@
 from autopaper_agent.documents import documents_from_items
+from autopaper_agent.pdfs import PdfText
 
 
 def test_documents_from_items_includes_metadata_abstract_and_notes():
@@ -55,3 +56,33 @@ def test_documents_from_items_skips_attachment_items():
 
     assert len(docs) == 1
     assert docs[0].metadata["zotero_key"] == "ITEM2"
+
+
+def test_documents_from_items_appends_pdf_full_text_and_metadata():
+    items = [
+        {
+            "key": "ITEM1",
+            "data": {
+                "itemType": "journalArticle",
+                "title": "A PDF Paper",
+                "abstractNote": "Metadata abstract.",
+            },
+        }
+    ]
+    pdf_texts = {
+        "ITEM1": [
+            PdfText("PDF1", "paper.pdf", "The full text discusses experiments."),
+            PdfText("PDF2", "appendix.pdf", "The appendix includes tables."),
+        ]
+    }
+
+    docs = documents_from_items(items, pdf_texts_by_parent=pdf_texts)
+
+    assert len(docs) == 1
+    assert "## PDF Full Text" in docs[0].text
+    assert "### paper.pdf" in docs[0].text
+    assert "The full text discusses experiments." in docs[0].text
+    assert "### appendix.pdf" in docs[0].text
+    assert docs[0].metadata["pdf_attachment_keys"] == ["PDF1", "PDF2"]
+    assert docs[0].metadata["pdf_attachment_titles"] == ["paper.pdf", "appendix.pdf"]
+    assert docs[0].metadata["pdf_text_available"] is True
