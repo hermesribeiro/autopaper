@@ -61,9 +61,22 @@ def test_cli_sync_orchestrates_modules(monkeypatch):
     monkeypatch.setattr(
         main,
         "fetch_collection_items",
-        lambda client, key: ([{"key": "ITEM1", "data": {"title": "Paper"}}], {}),
+        lambda client, key: (
+            [{"key": "ITEM1", "data": {"title": "Paper"}}],
+            {"ITEM1": [{"key": "NOTE1", "data": {"note": "A note"}}]},
+            {"ITEM1": [{"key": "PDF1", "data": {"title": "paper.pdf"}}]},
+        ),
     )
-    monkeypatch.setattr(main, "documents_from_items", lambda items, notes: ["doc"])
+    monkeypatch.setattr(
+        main,
+        "extract_pdf_texts",
+        lambda client, pdfs, warn: {"ITEM1": ["pdf text"]},
+    )
+    monkeypatch.setattr(
+        main,
+        "documents_from_items",
+        lambda items, notes, pdf_texts_by_parent=None: [("doc", pdf_texts_by_parent)],
+    )
     monkeypatch.setattr(
         main,
         "build_and_persist_index",
@@ -72,7 +85,10 @@ def test_cli_sync_orchestrates_modules(monkeypatch):
 
     main.cli(["sync"])
 
-    assert calls == [("llm", "gpt-4o-mini"), ("index", ["doc"], "index-dir")]
+    assert calls == [
+        ("llm", "gpt-4o-mini"),
+        ("index", [("doc", {"ITEM1": ["pdf text"]})], "index-dir"),
+    ]
 
 
 def test_cli_chat_loads_index_and_runs_loop(monkeypatch):

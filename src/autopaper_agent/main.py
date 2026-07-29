@@ -15,6 +15,7 @@ from autopaper_agent.indexing import (
     build_and_persist_index,
     load_persisted_index,
 )
+from autopaper_agent.pdfs import extract_pdf_texts
 from autopaper_agent.zotero_client import (
     ZoteroFetchError,
     build_zotero_client,
@@ -42,8 +43,16 @@ def run_sync() -> None:
     settings = load_settings()
     configure_llm(settings)
     client = build_zotero_client(settings.zotero, settings.zotero_secrets)
-    items, notes_by_parent = fetch_collection_items(client, settings.zotero.collection_key)
-    documents = documents_from_items(items, notes_by_parent)
+    items, notes_by_parent, pdfs_by_parent = fetch_collection_items(
+        client,
+        settings.zotero.collection_key,
+    )
+    pdf_texts_by_parent = extract_pdf_texts(
+        client,
+        pdfs_by_parent,
+        warn=lambda message: print(f"Warning: {message}"),
+    )
+    documents = documents_from_items(items, notes_by_parent, pdf_texts_by_parent)
     build_and_persist_index(documents, settings.index.persist_dir)
     print(f"Synced {len(documents)} Zotero items to {settings.index.persist_dir}")
 
