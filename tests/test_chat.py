@@ -23,9 +23,11 @@ class FakeChatResponse:
 class FakeQueryEngine:
     def __init__(self):
         self.questions = []
+        self.histories = []
 
-    def chat(self, question):
+    def chat(self, question, chat_history=None):
         self.questions.append(question)
+        self.histories.append(list(chat_history or []))
         return FakeChatResponse(
             "## Answer\n\nA markdown answer.",
             [
@@ -49,18 +51,19 @@ class FakeIndex:
 def test_answer_query_uses_markdown_system_prompt():
     index = FakeIndex()
 
-    answer = answer_query(index, "What did the papers study?")
+    answer = answer_query(index, "What did the papers study?", chat_history=[])
 
     assert answer.text == "## Answer\n\nA markdown answer."
     assert answer.retrieved_titles == ["First Retrieved Paper", "Second Retrieved Paper"]
     assert index.engine.questions == ["What did the papers study?"]
+    assert index.engine.histories == [[]]
     assert "markdown" in SYSTEM_PROMPT.lower()
     assert "indexed Zotero content" in SYSTEM_PROMPT
 
 
 def test_answer_query_reports_none_when_titles_are_unavailable():
     class NoSourceEngine:
-        def chat(self, question):
+        def chat(self, question, chat_history=None):
             return FakeChatResponse("No sources.")
 
     class NoSourceIndex:
@@ -87,12 +90,27 @@ def test_run_chat_loop_exits_on_quit():
     assert index.engine.questions == ["What is known?"]
 
 
+def test_run_chat_loop_sends_previous_turns_as_history():
+    index = FakeIndex()
+    inputs = iter(["First question?", "Second question?", "quit"])
+    outputs = []
+
+    run_chat_loop(index, input_func=lambda _: next(inputs), output_func=outputs.append)
+
+    assert index.engine.questions == ["First question?", "Second question?"]
+    assert index.engine.histories[0] == []
+    assert [(message.role.value, message.content) for message in index.engine.histories[1]] == [
+        ("user", "First question?"),
+        ("assistant", "## Answer\n\nA markdown answer."),
+    ]
+
+
 def test_run_chat_loop_reports_when_no_retrieved_titles():
     class NoSourceEngine:
         def __init__(self):
             self.questions = []
 
-        def chat(self, question):
+        def chat(self, question, chat_history=None):
             self.questions.append(question)
             return FakeChatResponse("No sources.")
 

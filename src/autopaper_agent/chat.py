@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from llama_index.core.base.llms.types import ChatMessage, MessageRole
+
 SYSTEM_PROMPT = (
     "You are an ask-your-papers research assistant. Answer only from indexed Zotero content "
     "where possible. If the collection does not contain enough evidence, say so clearly. "
@@ -15,18 +17,19 @@ class ChatAnswer:
     retrieved_titles: list[str]
 
 
-def answer_query(index, question: str) -> ChatAnswer:
+def answer_query(index, question: str, chat_history: list[ChatMessage] | None = None) -> ChatAnswer:
     engine = index.as_chat_engine(
         chat_mode="context",
         similarity_top_k=5,
         system_prompt=SYSTEM_PROMPT,
     )
-    response = engine.chat(question)
+    response = engine.chat(question, chat_history=chat_history or [])
     return ChatAnswer(text=str(response), retrieved_titles=_retrieved_titles(response))
 
 
 def run_chat_loop(index, input_func=input, output_func=print) -> None:
     output_func("Ask your papers. Type 'exit' or 'quit' to leave.")
+    chat_history: list[ChatMessage] = []
     while True:
         try:
             question = input_func("> ").strip()
@@ -37,7 +40,7 @@ def run_chat_loop(index, input_func=input, output_func=print) -> None:
             return
         if not question:
             continue
-        answer = answer_query(index, question)
+        answer = answer_query(index, question, chat_history=chat_history)
         if answer.retrieved_titles:
             output_func("Retrieved documents:")
             for title in answer.retrieved_titles:
@@ -45,6 +48,12 @@ def run_chat_loop(index, input_func=input, output_func=print) -> None:
         else:
             output_func("Retrieved documents: none reported")
         output_func(answer.text)
+        chat_history.extend(
+            [
+                ChatMessage(role=MessageRole.USER, content=question),
+                ChatMessage(role=MessageRole.ASSISTANT, content=answer.text),
+            ]
+        )
 
 
 def _retrieved_titles(response) -> list[str]:
