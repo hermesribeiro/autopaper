@@ -1,3 +1,5 @@
+"""PDF attachment detection, loading, and text extraction helpers."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -10,6 +12,8 @@ from pypdf import PdfReader
 
 @dataclass(frozen=True)
 class PdfText:
+    """Text extracted from one Zotero PDF attachment."""
+
     attachment_key: str
     title: str
     text: str
@@ -17,12 +21,16 @@ class PdfText:
 
 @dataclass(frozen=True)
 class PdfSkip:
+    """Reason one Zotero PDF attachment could not provide usable text."""
+
     attachment_key: str
     title: str
     reason: str
 
 
 def is_pdf_attachment(item: dict) -> bool:
+    """Return whether a Zotero child item looks like a PDF attachment."""
+
     data = item.get("data", {})
     if data.get("itemType") != "attachment":
         return False
@@ -40,6 +48,8 @@ def is_pdf_attachment(item: dict) -> bool:
 
 
 def attachment_title(attachment: dict) -> str:
+    """Return the best display title for a Zotero PDF attachment."""
+
     data = attachment.get("data", {})
     return str(
         data.get("title") or data.get("filename") or attachment.get("key") or "PDF attachment"
@@ -47,6 +57,8 @@ def attachment_title(attachment: dict) -> str:
 
 
 def local_pdf_path(attachment: dict) -> Path | None:
+    """Return a readable local PDF path from Zotero attachment metadata, if present."""
+
     data = attachment.get("data", {})
     for field in ("path", "filename"):
         value = data.get(field)
@@ -59,6 +71,8 @@ def local_pdf_path(attachment: dict) -> Path | None:
 
 
 def load_attachment_pdf(client, attachment: dict) -> bytes:
+    """Load PDF bytes, preferring local Zotero storage before API download fallback."""
+
     path = local_pdf_path(attachment)
     if path is not None:
         return path.read_bytes()
@@ -79,6 +93,8 @@ def load_attachment_pdf(client, attachment: dict) -> bytes:
 
 
 def extract_pdf_text(source: str | bytes | Path) -> str:
+    """Extract normalized embedded text from PDF bytes or a filesystem path."""
+
     if isinstance(source, bytes):
         reader = PdfReader(BytesIO(source))
     else:
@@ -98,6 +114,8 @@ def extract_pdf_texts(
     pdfs_by_parent: dict[str, list[dict]],
     warn: Callable[[str], None] = print,
 ) -> dict[str, list[PdfText]]:
+    """Extract usable PDF text for each parent Zotero item, warning on skipped PDFs."""
+
     pdf_texts_by_parent: dict[str, list[PdfText]] = {}
     for parent_key, attachments in pdfs_by_parent.items():
         for attachment in attachments:

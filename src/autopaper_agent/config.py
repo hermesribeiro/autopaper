@@ -1,3 +1,5 @@
+"""Configuration loading for the local `autopaper-agent` CLI."""
+
 from __future__ import annotations
 
 import tomllib
@@ -15,6 +17,8 @@ class ConfigError(Exception):
 
 @dataclass(frozen=True)
 class ZoteroConfig:
+    """Non-secret Zotero settings loaded from `autopaper.toml`."""
+
     library_id: str
     library_type: str
     local: bool
@@ -23,26 +27,36 @@ class ZoteroConfig:
 
 @dataclass(frozen=True)
 class IndexConfig:
+    """Local vector index storage settings."""
+
     persist_dir: Path
 
 
 @dataclass(frozen=True)
 class LLMConfig:
+    """LLM model settings."""
+
     model: str
 
 
 @dataclass(frozen=True)
 class ZoteroSecrets:
+    """Zotero API credentials loaded from `secrets.toml`."""
+
     api_key: str
 
 
 @dataclass(frozen=True)
 class OpenAISecrets:
+    """OpenAI API credentials loaded from `secrets.toml`."""
+
     api_key: str
 
 
 @dataclass(frozen=True)
 class AppSettings:
+    """Validated application settings used by CLI commands."""
+
     zotero: ZoteroConfig
     index: IndexConfig
     llm: LLMConfig
@@ -51,6 +65,8 @@ class AppSettings:
 
 
 def load_settings(cwd: Path | None = None) -> AppSettings:
+    """Load and validate fixed config and secrets files from the working directory."""
+
     root = (cwd or Path.cwd()).resolve()
     config = _read_toml(root / CONFIG_FILE, f"Missing {CONFIG_FILE}")
     secrets = _read_toml(root / SECRETS_FILE, f"Missing {SECRETS_FILE}")

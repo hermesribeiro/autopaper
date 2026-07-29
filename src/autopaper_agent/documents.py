@@ -1,3 +1,5 @@
+"""Conversion from Zotero API records into LlamaIndex documents."""
+
 from __future__ import annotations
 
 from html.parser import HTMLParser
@@ -12,6 +14,8 @@ def documents_from_items(
     notes_by_parent: dict[str, list[dict]] | None = None,
     pdf_texts_by_parent: dict[str, list[PdfText]] | None = None,
 ) -> list[Document]:
+    """Build markdown-oriented LlamaIndex documents from Zotero items and extracted text."""
+
     notes_by_parent = notes_by_parent or {}
     pdf_texts_by_parent = pdf_texts_by_parent or {}
     documents: list[Document] = []

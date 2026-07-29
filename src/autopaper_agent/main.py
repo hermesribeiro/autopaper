@@ -1,3 +1,5 @@
+"""Command-line entrypoint for syncing and chatting with Zotero papers."""
+
 from __future__ import annotations
 
 import argparse
@@ -24,6 +26,8 @@ from autopaper_agent.zotero_client import (
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse CLI arguments for sync and chat commands."""
+
     parser = argparse.ArgumentParser(description="Ask questions about a Zotero paper collection.")
     subparsers = parser.add_subparsers(dest="command", required=True)
     sync_parser = subparsers.add_parser(
@@ -40,6 +44,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def configure_llm(settings: AppSettings) -> None:
+    """Configure global LlamaIndex LLM and embedding settings."""
+
     Settings.llm = OpenAI(
         model=settings.llm.model,
         api_key=settings.openai_secrets.api_key,
@@ -48,6 +54,8 @@ def configure_llm(settings: AppSettings) -> None:
 
 
 def run_sync(verbose: bool = False) -> None:
+    """Fetch Zotero data, extract PDFs, and rebuild the persisted paper index."""
+
     def progress(message: str) -> None:
         if verbose:
             print(message)
@@ -84,6 +92,8 @@ def run_sync(verbose: bool = False) -> None:
 
 
 def run_chat() -> None:
+    """Load the persisted index and start the interactive chat loop."""
+
     settings = load_settings()
     configure_llm(settings)
     index = load_persisted_index(settings.index.persist_dir)
@@ -91,6 +101,8 @@ def run_chat() -> None:
 
 
 def cli(argv: list[str] | None = None) -> None:
+    """Run the requested CLI command and report expected operational errors."""
+
     args = parse_args(argv)
     try:
         if args.command == "sync":
