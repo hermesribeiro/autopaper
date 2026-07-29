@@ -1,0 +1,11 @@
+[zotero]
+library_id = "0"
+library_type = "user"
+local = true
+collection_key = "AI"
+
+[index]
+persist_dir = ".autopaper/index"
+
+[llm]
+model = "gpt-4o-mini"
