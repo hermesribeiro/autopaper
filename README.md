@@ -50,6 +50,12 @@ Build the local index from the configured Zotero collection. Sync indexes metada
 uv run autopaper-agent sync
 ```
 
+To see sync progress while Zotero items are fetched, PDF text is extracted, and the index is built:
+
+```bash
+uv run autopaper-agent sync --verbose
+```
+
 Start the interactive chatbot:
 
 ```bash

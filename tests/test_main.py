@@ -31,6 +31,11 @@ def test_parse_args_has_sync_and_no_config_flag():
     args = main.parse_args(["sync"])
 
     assert args.command == "sync"
+    assert args.verbose is False
+
+    verbose_args = main.parse_args(["sync", "--verbose"])
+    assert verbose_args.command == "sync"
+    assert verbose_args.verbose is True
 
     with pytest.raises(SystemExit):
         main.parse_args(["sync", "--config", "other.toml"])
@@ -151,3 +156,46 @@ def test_cli_sync_reports_pdf_ingestion_attempt(monkeypatch, capsys):
 
     output = capsys.readouterr().out
     assert "PDF attachments were checked" in output
+
+
+def test_cli_sync_verbose_reports_progress(monkeypatch, capsys):
+    settings = type(
+        "Settings",
+        (),
+        {
+            "zotero": type("Zotero", (), {"collection_key": "ABCDEF"})(),
+            "zotero_secrets": object(),
+            "index": type("Index", (), {"persist_dir": "index-dir"})(),
+            "llm": type("LLM", (), {"model": "gpt-4o-mini"})(),
+            "openai_secrets": type("OpenAISecrets", (), {"api_key": "openai-secret"})(),
+        },
+    )()
+
+    monkeypatch.setattr(main, "load_settings", lambda: settings)
+    monkeypatch.setattr(main, "configure_llm", lambda loaded_settings: None)
+    monkeypatch.setattr(main, "build_zotero_client", lambda config, secrets: "client")
+    monkeypatch.setattr(
+        main,
+        "fetch_collection_items",
+        lambda client, key: (
+            [{"key": "ITEM1", "data": {"title": "Paper"}}],
+            {"ITEM1": [{"key": "NOTE1", "data": {"note": "A note"}}]},
+            {"ITEM1": [{"key": "PDF1", "data": {"title": "paper.pdf"}}]},
+        ),
+    )
+    monkeypatch.setattr(main, "extract_pdf_texts", lambda client, pdfs, warn: {"ITEM1": ["pdf text"]})
+    monkeypatch.setattr(
+        main,
+        "documents_from_items",
+        lambda items, notes, pdf_texts_by_parent=None: ["doc"],
+    )
+    monkeypatch.setattr(main, "build_and_persist_index", lambda docs, path: None)
+
+    main.cli(["sync", "--verbose"])
+
+    output = capsys.readouterr().out
+    assert "Loading settings" in output
+    assert "Fetching Zotero collection ABCDEF" in output
+    assert "Fetched 1 Zotero items, 1 notes, and 1 PDF attachments" in output
+    assert "Extracted text from 1 PDF attachments" in output
+    assert "Building index with 1 documents" in output

@@ -26,7 +26,15 @@ from autopaper_agent.zotero_client import (
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Ask questions about a Zotero paper collection.")
     subparsers = parser.add_subparsers(dest="command", required=True)
-    subparsers.add_parser("sync", help="Fetch the configured Zotero collection and build the local index.")
+    sync_parser = subparsers.add_parser(
+        "sync",
+        help="Fetch the configured Zotero collection and build the local index.",
+    )
+    sync_parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Print progress while fetching Zotero data, extracting PDFs, and building the index.",
+    )
     subparsers.add_parser("chat", help="Chat with the previously synced local paper index.")
     return parser.parse_args(argv)
 
@@ -39,20 +47,35 @@ def configure_llm(settings: AppSettings) -> None:
     Settings.embed_model = OpenAIEmbedding(api_key=settings.openai_secrets.api_key)
 
 
-def run_sync() -> None:
+def run_sync(verbose: bool = False) -> None:
+    def progress(message: str) -> None:
+        if verbose:
+            print(message)
+
+    progress("Loading settings")
     settings = load_settings()
+    progress("Configuring LLM and embedding model")
     configure_llm(settings)
+    progress("Connecting to Zotero")
     client = build_zotero_client(settings.zotero, settings.zotero_secrets)
+    progress(f"Fetching Zotero collection {settings.zotero.collection_key}")
     items, notes_by_parent, pdfs_by_parent = fetch_collection_items(
         client,
         settings.zotero.collection_key,
     )
+    note_count = sum(len(notes) for notes in notes_by_parent.values())
+    pdf_count = sum(len(pdfs) for pdfs in pdfs_by_parent.values())
+    progress(f"Fetched {len(items)} Zotero items, {note_count} notes, and {pdf_count} PDF attachments")
+    progress("Extracting PDF text")
     pdf_texts_by_parent = extract_pdf_texts(
         client,
         pdfs_by_parent,
         warn=lambda message: print(f"Warning: {message}"),
     )
+    extracted_pdf_count = sum(len(pdf_texts) for pdf_texts in pdf_texts_by_parent.values())
+    progress(f"Extracted text from {extracted_pdf_count} PDF attachments")
     documents = documents_from_items(items, notes_by_parent, pdf_texts_by_parent)
+    progress(f"Building index with {len(documents)} documents")
     build_and_persist_index(documents, settings.index.persist_dir)
     print(
         f"Synced {len(documents)} Zotero items to {settings.index.persist_dir}. "
@@ -71,7 +94,7 @@ def cli(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     try:
         if args.command == "sync":
-            run_sync()
+            run_sync(verbose=args.verbose)
         elif args.command == "chat":
             run_chat()
     except (ConfigError, IndexError, ZoteroFetchError) as exc:
