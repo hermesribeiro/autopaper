@@ -1,4 +1,4 @@
-from autopaper_agent.chat import SYSTEM_PROMPT, answer_query, run_chat_loop
+from autopaper_agent.chat import SYSTEM_PROMPT, answer_query, create_chat_engine, run_chat_loop
 
 
 class FakeNode:
@@ -23,11 +23,11 @@ class FakeChatResponse:
 class FakeQueryEngine:
     def __init__(self):
         self.questions = []
-        self.histories = []
+        self.chat_kwargs = []
 
-    def chat(self, question, chat_history=None):
+    def chat(self, question, **kwargs):
         self.questions.append(question)
-        self.histories.append(list(chat_history or []))
+        self.chat_kwargs.append(kwargs)
         return FakeChatResponse(
             "## Answer\n\nA markdown answer.",
             [
@@ -42,35 +42,45 @@ class FakeIndex:
     def __init__(self):
         self.engine = FakeQueryEngine()
         self.kwargs = None
+        self.as_chat_engine_calls = 0
 
     def as_chat_engine(self, **kwargs):
+        self.as_chat_engine_calls += 1
         self.kwargs = kwargs
         return self.engine
 
 
-def test_answer_query_uses_markdown_system_prompt():
+def test_create_chat_engine_uses_context_mode_prompt_and_memory():
     index = FakeIndex()
 
-    answer = answer_query(index, "What did the papers study?", chat_history=[])
+    engine = create_chat_engine(index)
 
-    assert answer.text == "## Answer\n\nA markdown answer."
-    assert answer.retrieved_titles == ["First Retrieved Paper", "Second Retrieved Paper"]
-    assert index.engine.questions == ["What did the papers study?"]
-    assert index.engine.histories == [[]]
+    assert engine is index.engine
+    assert index.kwargs["chat_mode"] == "context"
+    assert index.kwargs["similarity_top_k"] == 5
+    assert index.kwargs["system_prompt"] == SYSTEM_PROMPT
+    assert index.kwargs["memory"] is not None
     assert "markdown" in SYSTEM_PROMPT.lower()
     assert "indexed Zotero content" in SYSTEM_PROMPT
 
 
+def test_answer_query_uses_existing_chat_engine():
+    engine = FakeQueryEngine()
+
+    answer = answer_query(engine, "What did the papers study?")
+
+    assert answer.text == "## Answer\n\nA markdown answer."
+    assert answer.retrieved_titles == ["First Retrieved Paper", "Second Retrieved Paper"]
+    assert engine.questions == ["What did the papers study?"]
+    assert engine.chat_kwargs == [{}]
+
+
 def test_answer_query_reports_none_when_titles_are_unavailable():
     class NoSourceEngine:
-        def chat(self, question, chat_history=None):
+        def chat(self, question, **kwargs):
             return FakeChatResponse("No sources.")
 
-    class NoSourceIndex:
-        def as_chat_engine(self, **kwargs):
-            return NoSourceEngine()
-
-    answer = answer_query(NoSourceIndex(), "What is known?")
+    answer = answer_query(NoSourceEngine(), "What is known?")
 
     assert answer.text == "No sources."
     assert answer.retrieved_titles == []
@@ -90,7 +100,7 @@ def test_run_chat_loop_exits_on_quit():
     assert index.engine.questions == ["What is known?"]
 
 
-def test_run_chat_loop_sends_previous_turns_as_history():
+def test_run_chat_loop_reuses_one_memory_backed_chat_engine():
     index = FakeIndex()
     inputs = iter(["First question?", "Second question?", "quit"])
     outputs = []
@@ -98,11 +108,9 @@ def test_run_chat_loop_sends_previous_turns_as_history():
     run_chat_loop(index, input_func=lambda _: next(inputs), output_func=outputs.append)
 
     assert index.engine.questions == ["First question?", "Second question?"]
-    assert index.engine.histories[0] == []
-    assert [(message.role.value, message.content) for message in index.engine.histories[1]] == [
-        ("user", "First question?"),
-        ("assistant", "## Answer\n\nA markdown answer."),
-    ]
+    assert index.engine.chat_kwargs == [{}, {}]
+    assert index.as_chat_engine_calls == 1
+    assert index.kwargs["memory"] is not None
 
 
 def test_run_chat_loop_reports_when_no_retrieved_titles():
@@ -110,7 +118,7 @@ def test_run_chat_loop_reports_when_no_retrieved_titles():
         def __init__(self):
             self.questions = []
 
-        def chat(self, question, chat_history=None):
+        def chat(self, question, **kwargs):
             self.questions.append(question)
             return FakeChatResponse("No sources.")
 
