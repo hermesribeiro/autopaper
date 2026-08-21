@@ -1,15 +1,23 @@
+"""Conversion from Zotero API records into LlamaIndex documents."""
+
 from __future__ import annotations
 
 from html.parser import HTMLParser
 
 from llama_index.core import Document
 
+from autopaper_agent.pdfs import PdfText
+
 
 def documents_from_items(
     items: list[dict],
     notes_by_parent: dict[str, list[dict]] | None = None,
+    pdf_texts_by_parent: dict[str, list[PdfText]] | None = None,
 ) -> list[Document]:
+    """Build markdown-oriented LlamaIndex documents from Zotero items and extracted text."""
+
     notes_by_parent = notes_by_parent or {}
+    pdf_texts_by_parent = pdf_texts_by_parent or {}
     documents: list[Document] = []
 
     for item in items:
@@ -42,6 +50,13 @@ def documents_from_items(
             parts.append("## Notes")
             parts.extend(note_texts)
 
+        pdf_texts = pdf_texts_by_parent.get(key, [])
+        if pdf_texts:
+            parts.append("## PDF Full Text")
+            for pdf_text in pdf_texts:
+                parts.append(f"### {pdf_text.title}")
+                parts.append(pdf_text.text)
+
         documents.append(
             Document(
                 text="\n\n".join(parts),
@@ -53,6 +68,9 @@ def documents_from_items(
                     "year": year,
                     "doi": doi,
                     "url": url,
+                    "pdf_attachment_keys": [pdf_text.attachment_key for pdf_text in pdf_texts],
+                    "pdf_attachment_titles": [pdf_text.title for pdf_text in pdf_texts],
+                    "pdf_text_available": bool(pdf_texts),
                 },
             )
         )
